@@ -3,22 +3,34 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import listPlugin from "@fullcalendar/list";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
+import {
+  addDays,
+  addHours,
+  differenceInCalendarDays,
+  format,
+  isSameDay,
+  startOfDay,
+} from "date-fns";
 import { CalendarRange, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import type { Workshop } from "@/constants/types";
 import { cn } from "@/lib/utils";
 
-type CalendarView = "timeGridWeek" | "listMonth";
+type CalendarView = "timeGridProject" | "timeGridWeek" | "listProject";
+
+const MAX_PROJECT_VIEW_DAYS = 7;
 
 interface WorkshopsCalendarProps {
   workshops: Workshop[];
+  projectStartingAt: string;
+  projectEndingAt: string | null;
   getWorkshopAction: (w: Workshop) => { label: string; disabled: boolean; action?: () => void };
   onEventClick: (workshop: Workshop) => void;
 }
 
 function WorkshopDayHeader({ info }: { info: DayHeaderContentArg }) {
-  const [weekday] = info.text.split(" ");
+  const weekday = info.view.type.startsWith("list") ? format(info.date, "EEEE · MMMM") : info.text;
   const dateNum = info.date.getDate();
 
   return (
@@ -48,14 +60,14 @@ function WorkshopEventItem({
 }) {
   const isRegistered = info.event.extendedProps.myRegistration as boolean;
 
-  if (info.view.type === "listMonth") {
+  if (info.view.type.startsWith("list")) {
     const w = workshops.find((wk) => wk.id === info.event.id);
     if (!w) return null;
     const action = getWorkshopAction(w);
     return (
-      <div className="flex w-full items-center justify-between gap-3 pr-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium">{w.title}</span>
+      <div className="flex w-full flex-col items-start gap-2 pr-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-sm font-medium break-words">{w.title}</span>
           {w.myRegistration && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
               Registered
@@ -83,7 +95,6 @@ function WorkshopEventItem({
     );
   }
 
-  // timeGridWeek — full-height colored block with 2-line content
   const [startPart, endPart] = info.timeText.split(" - ");
   const timeRange = endPart ? `${startPart} – ${endPart}` : startPart;
 
@@ -104,20 +115,76 @@ function WorkshopEventItem({
   );
 }
 
+function getProjectRange(
+  workshops: Workshop[],
+  projectStartingAt: string,
+  projectEndingAt: string | null
+) {
+  const starts = [projectStartingAt, ...workshops.map((w) => w.startingAt)].map((d) => new Date(d));
+  const ends = [
+    projectEndingAt ?? projectStartingAt,
+    ...workshops.map((w) => w.endingAt ?? w.startingAt),
+  ].map((d) => new Date(d));
+  const start = startOfDay(new Date(Math.min(...starts.map((d) => d.getTime()))));
+  const end = addDays(startOfDay(new Date(Math.max(...ends.map((d) => d.getTime())))), 1);
+  return { start, end, days: differenceInCalendarDays(end, start) };
+}
+
+function getSlotTimeRange(workshops: Workshop[]) {
+  const fullDay = { slotMinTime: "00:00:00", slotMaxTime: "24:00:00" };
+  if (workshops.length === 0) return fullDay;
+
+  let minMinutes = Infinity;
+  let maxMinutes = -Infinity;
+  for (const w of workshops) {
+    const start = new Date(w.startingAt);
+    const end = w.endingAt ? new Date(w.endingAt) : addHours(start, 1);
+    if (!isSameDay(start, end)) return fullDay;
+    minMinutes = Math.min(minMinutes, start.getHours() * 60 + start.getMinutes());
+    maxMinutes = Math.max(maxMinutes, end.getHours() * 60 + end.getMinutes());
+  }
+
+  const toTime = (h: number) => `${String(h).padStart(2, "0")}:00:00`;
+  return {
+    slotMinTime: toTime(Math.floor(minMinutes / 60)),
+    slotMaxTime: toTime(Math.min(24, Math.ceil(maxMinutes / 60))),
+  };
+}
+
 export function WorkshopsCalendar({
   workshops,
+  projectStartingAt,
+  projectEndingAt,
   getWorkshopAction,
   onEventClick,
 }: WorkshopsCalendarProps) {
   const calendarRef = useRef<FullCalendar>(null);
-  const [view, setView] = useState<CalendarView>("timeGridWeek");
+
+  const range = useMemo(
+    () => getProjectRange(workshops, projectStartingAt, projectEndingAt),
+    [workshops, projectStartingAt, projectEndingAt]
+  );
+  const { slotMinTime, slotMaxTime } = useMemo(() => getSlotTimeRange(workshops), [workshops]);
+  const gridView: CalendarView =
+    range.days <= MAX_PROJECT_VIEW_DAYS ? "timeGridProject" : "timeGridWeek";
+  const visibleRange = useMemo(() => ({ start: range.start, end: range.end }), [range]);
+  const views = useMemo(
+    () => ({
+      timeGridProject: { type: "timeGrid", visibleRange },
+      listProject: { type: "list", visibleRange },
+    }),
+    [visibleRange]
+  );
+
+  const [view, setView] = useState<CalendarView>(gridView);
   const [periodTitle, setPeriodTitle] = useState("");
+  const showNav = view === "timeGridWeek";
 
   const initialDate = useMemo(() => {
     if (workshops.length === 0) return undefined;
     return [...workshops].sort(
       (a, b) => new Date(a.startingAt).getTime() - new Date(b.startingAt).getTime()
-    )[0].startingAt;
+    )[0]?.startingAt;
   }, [workshops]);
 
   function handleViewChange(newView: CalendarView) {
@@ -143,28 +210,36 @@ export function WorkshopsCalendar({
       {/* Custom nav bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          <button
-            onClick={() => calendarRef.current?.getApi().prev()}
-            className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          {showNav && (
+            <button
+              onClick={() => calendarRef.current?.getApi().prev()}
+              className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+          )}
+          <span
+            className={cn("text-sm font-medium", showNav ? "min-w-[10rem] text-center" : "px-1")}
           >
-            <ChevronLeft className="size-4" />
-          </button>
-          <span className="min-w-[10rem] text-center text-sm font-medium">{periodTitle}</span>
-          <button
-            onClick={() => calendarRef.current?.getApi().next()}
-            className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <ChevronRight className="size-4" />
-          </button>
+            {periodTitle}
+          </span>
+          {showNav && (
+            <button
+              onClick={() => calendarRef.current?.getApi().next()}
+              className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 rounded-lg border p-0.5">
             <button
-              onClick={() => handleViewChange("timeGridWeek")}
+              onClick={() => handleViewChange(gridView)}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                view === "timeGridWeek"
+                view === gridView
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -173,10 +248,10 @@ export function WorkshopsCalendar({
               Week
             </button>
             <button
-              onClick={() => handleViewChange("listMonth")}
+              onClick={() => handleViewChange("listProject")}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                view === "listMonth"
+                view === "listProject"
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -189,19 +264,23 @@ export function WorkshopsCalendar({
       </div>
 
       {/* Calendar */}
-      <div className="overflow-hidden rounded-xl border">
+      <div className="overflow-hidden rounded-xl border max-sm:[&_.fc-list-event-graphic]:hidden max-sm:[&_.fc-list-event-time]:whitespace-normal! max-sm:[&_.fc-list-event-time]:text-xs">
         <FullCalendar
           ref={calendarRef}
           plugins={[timeGridPlugin, dayGridPlugin, listPlugin]}
-          initialView="timeGridWeek"
+          views={views}
+          initialView={gridView}
           initialDate={initialDate}
+          validRange={visibleRange}
           events={calendarEvents}
           headerToolbar={false}
           height={600}
+          expandRows={true}
           allDaySlot={false}
-          slotMinTime="00:00:00"
-          slotMaxTime="23:59:00"
-          scrollTime="08:00:00"
+          slotMinTime={slotMinTime}
+          slotMaxTime={slotMaxTime}
+          scrollTime={slotMinTime}
+          dayHeaderFormat={{ weekday: "short" }}
           firstDay={1}
           nowIndicator={true}
           eventDisplay="block"
@@ -215,7 +294,7 @@ export function WorkshopsCalendar({
             />
           )}
           eventClick={(info) => {
-            if (info.view.type === "timeGridWeek") {
+            if (info.view.type.startsWith("timeGrid")) {
               const w = workshops.find((wk) => wk.id === info.event.id);
               if (w) onEventClick(w);
             }

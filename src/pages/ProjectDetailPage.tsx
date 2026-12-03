@@ -231,10 +231,14 @@ function RegistrationSection({
 
 function WorkshopsSection({
   projectId,
+  projectStartingAt,
+  projectEndingAt,
   userId,
   isProjectRegistered,
 }: {
   projectId: string;
+  projectStartingAt: string;
+  projectEndingAt: string | null;
   userId: string | null;
   isProjectRegistered: boolean;
 }) {
@@ -320,6 +324,8 @@ function WorkshopsSection({
 
       <WorkshopsCalendar
         workshops={workshops}
+        projectStartingAt={projectStartingAt}
+        projectEndingAt={projectEndingAt}
         getWorkshopAction={getWorkshopAction}
         onEventClick={setDetailWorkshop}
       />
@@ -569,6 +575,8 @@ export function ProjectDetailPage() {
                 <div className="mt-16">
                   <WorkshopsSection
                     projectId={id!}
+                    projectStartingAt={project.startingAt}
+                    projectEndingAt={project.endingAt}
                     userId={user?.id ?? null}
                     isProjectRegistered={myRegistration?.registered === true}
                   />
