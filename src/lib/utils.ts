@@ -1,4 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
+import { parseISO } from "date-fns";
 import { type NavigateFunction } from "react-router-dom";
 import { twMerge } from "tailwind-merge";
 
@@ -107,6 +108,14 @@ export function getRegistrationStatus(project: PublicProject): RegistrationStatu
 
 export function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-GB");
+}
+
+export function formatCalendarDate(dateStr: string): string {
+  return parseISO(dateStr).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export function formatDateTime(dateStr: string): string {

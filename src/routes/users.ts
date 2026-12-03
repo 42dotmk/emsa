@@ -35,6 +35,7 @@ import {
   computeProfileCompleted,
   firstIssueMessage,
 } from "@/lib/member-fields";
+import { getMembershipDates } from "@/lib/membership";
 import { HttpError, parseBody, withRole } from "@/lib/middleware";
 import { syncMembershipPoints } from "@/lib/points";
 import { deleteObject, getPresignedUploadUrl, validateImageContentType } from "@/lib/s3";
@@ -97,7 +98,7 @@ const getMe = withRole(
       return Response.json({ error: "User not found" }, { status: 404 });
     }
 
-    return Response.json(me);
+    return Response.json({ ...me, ...(await getMembershipDates(user.sub, today)) });
   },
   { allowIncomplete: true }
 );
@@ -164,9 +165,10 @@ const updateMe = withRole(
       .limit(1);
 
     const isActive = activeRow?.isActive ?? false;
+    const membershipDates = await getMembershipDates(user.sub, today);
 
     if (profileCompleted === current.profileCompleted) {
-      return Response.json({ ...updated, isActive });
+      return Response.json({ ...updated, isActive, ...membershipDates });
     }
 
     // profileCompleted changed — re-issue JWT so the client is in sync
@@ -178,7 +180,7 @@ const updateMe = withRole(
       profileCompleted,
     });
 
-    return Response.json({ ...updated, isActive, token });
+    return Response.json({ ...updated, isActive, ...membershipDates, token });
   },
   { allowIncomplete: true }
 );

@@ -59,6 +59,9 @@ export interface UserProfile {
   profileCompleted: boolean;
   isAlumni: boolean;
   isActive: boolean;
+  membershipActiveUntil: string | null;
+  membershipExpiredAt: string | null;
+  membershipStartsAt: string | null;
   pointsBalance: number;
   createdAt: string;
 }

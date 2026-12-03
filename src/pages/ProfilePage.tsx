@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { ImageUpload } from "@/components/admin/ImageUpload";
 import { CustomFieldInput } from "@/components/CustomFieldInput";
+import { MembershipBadge } from "@/components/MembershipBadge";
 import { PointsCard } from "@/components/PointsCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,7 +37,12 @@ import { usePoints } from "@/hooks/usePoints";
 import { apiClient } from "@/lib/api-client";
 import { buildCustomFieldsSchema, isEmptyFieldValue } from "@/lib/member-fields";
 import { spring } from "@/lib/motion";
-import { getDocumentOffsetTop, getImageSrc, resolveImageEntry } from "@/lib/utils";
+import {
+  formatCalendarDate,
+  getDocumentOffsetTop,
+  getImageSrc,
+  resolveImageEntry,
+} from "@/lib/utils";
 
 const FADE_UP = {
   initial: { opacity: 0, y: 20 },
@@ -47,6 +53,19 @@ type ProfileFormValues = {
   name: string;
   customFields: CustomFieldValues;
 };
+
+function getMembershipNote(profile: UserProfile): string | null {
+  if (profile.membershipActiveUntil) {
+    return `until ${formatCalendarDate(profile.membershipActiveUntil)}`;
+  }
+  if (profile.membershipStartsAt) {
+    return `starts on ${formatCalendarDate(profile.membershipStartsAt)}`;
+  }
+  if (profile.membershipExpiredAt) {
+    return `expired on ${formatCalendarDate(profile.membershipExpiredAt)}`;
+  }
+  return null;
+}
 
 function getMissingFields(defs: MemberFieldDefinition[], profile: UserProfile): string[] {
   return defs
@@ -155,6 +174,7 @@ export function ProfilePage() {
 
   const missingFields = getMissingFields(defs, profile);
   const isComplete = user?.profileCompleted ?? profile.profileCompleted;
+  const membershipNote = getMembershipNote(profile);
 
   return (
     <div className="relative">
@@ -180,6 +200,12 @@ export function ProfilePage() {
             <div className="min-w-0">
               <h1 className="truncate text-heading text-foreground">{profile.name}</h1>
               <p className="truncate text-sm text-muted-foreground">{profile.email}</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <MembershipBadge isActive={profile.isActive} isAlumni={profile.isAlumni} />
+                {membershipNote && (
+                  <span className="text-xs text-muted-foreground">{membershipNote}</span>
+                )}
+              </div>
             </div>
           </div>
           <Button variant="outline" size="sm" className="shrink-0" onClick={logout}>

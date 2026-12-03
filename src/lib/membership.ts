@@ -1,4 +1,4 @@
-import { and, eq, exists, gte, lte, not } from "drizzle-orm";
+import { and, asc, eq, exists, gte, lte, not } from "drizzle-orm";
 
 import { AuditAction, AuditEntityType } from "@/constants/enums";
 import { userActivations, users } from "@/db/schema";
@@ -32,6 +32,54 @@ function activeOn(date: string) {
         )
       )
   );
+}
+
+export interface MembershipDates {
+  membershipActiveUntil: string | null;
+  membershipExpiredAt: string | null;
+  membershipStartsAt: string | null;
+}
+
+function nextDay(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export function computeMembershipDates(
+  periods: { startDate: string; endDate: string }[],
+  today: string
+): MembershipDates {
+  const sorted = [...periods].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const current = sorted.filter((p) => p.startDate <= today && p.endDate >= today);
+
+  if (current.length > 0) {
+    let until = current.reduce((max, p) => (p.endDate > max ? p.endDate : max), today);
+    for (const p of sorted) {
+      if (p.startDate <= nextDay(until) && p.endDate > until) until = p.endDate;
+    }
+    return { membershipActiveUntil: until, membershipExpiredAt: null, membershipStartsAt: null };
+  }
+
+  const past = sorted.filter((p) => p.endDate < today);
+  const upcoming = sorted.find((p) => p.startDate > today);
+  return {
+    membershipActiveUntil: null,
+    membershipExpiredAt: past.reduce<string | null>(
+      (max, p) => (max === null || p.endDate > max ? p.endDate : max),
+      null
+    ),
+    membershipStartsAt: upcoming?.startDate ?? null,
+  };
+}
+
+export async function getMembershipDates(userId: string, today: string): Promise<MembershipDates> {
+  const periods = await db
+    .select({ startDate: userActivations.startDate, endDate: userActivations.endDate })
+    .from(userActivations)
+    .where(eq(userActivations.userId, userId))
+    .orderBy(asc(userActivations.startDate));
+  return computeMembershipDates(periods, today);
 }
 
 async function sendOrLog(to: string, name: string, send: SendEmail): Promise<void> {

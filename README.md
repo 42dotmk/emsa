@@ -22,7 +22,7 @@ Originally built for **EMSA Macedonia** (European Medical Students' Association)
 ## Features
 
 - **Public site** — landing page, project pages with image galleries, organisational pillars, board positions, and a scrolling supporter logo strip, all editable from the admin panel
-- **Members** — email/password and Google OAuth login, profiles with avatars, admin-defined custom profile fields with a completion gate
+- **Members** — email/password and Google OAuth login, profiles with avatars and membership status (active until / expired on), admin-defined custom profile fields with a completion gate
 - **Projects** — registration windows, participant caps, self-service sign-up, attendance tracking
 - **Roles** — `USER` → `ADMIN` → `SUPER_ADMIN`, enforced server-side; the first registered account becomes the instance owner
 - **Points** — an optional, renameable points system (e.g. "EMSA Credits") with its own logo: members earn points for attending projects and for holding an active membership, super admins can add or remove points with a note, and every change is kept in a per-member history and the audit log
